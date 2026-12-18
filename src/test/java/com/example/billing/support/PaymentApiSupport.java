@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -25,13 +26,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Running service over HTTP with its own in-memory database, the gateway stub and a clock standing at
- * 2027-03-10T12:00:00Z. Every gateway call is checked for an open database transaction.
+ * 2027-03-10T12:00:00Z. Every gateway call is checked for an open database transaction. A test class registers its
+ * properties with {@link #registerProperties}.
  */
 @Tag("no-mutate")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -55,15 +56,20 @@ public abstract class PaymentApiSupport {
     @Value("${local.server.port}")
     private int port;
 
-    @DynamicPropertySource
-    static void paymentProperties(DynamicPropertyRegistry registry) {
-        String database = "jdbc:h2:mem:payments-" + UUID.randomUUID()
-                + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1";
-        registry.add("spring.datasource.url", () -> database);
-        registry.add("billing.gateway.base-url", GATEWAY::baseUrl);
-        registry.add("billing.gateway.initial-backoff", () -> "PT0.01S");
-        registry.add("billing.gateway.read-timeout", () -> "PT5S");
-        registry.add("billing.payments.reconcile-interval", () -> "PT1H");
+    /**
+     * Registers a database of its own, the stub address, short backoff, a long read timeout and an hourly
+     * reconciliation, then the given overrides.
+     */
+    protected static void registerProperties(DynamicPropertyRegistry registry, Map<String, String> overrides) {
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("spring.datasource.url", "jdbc:h2:mem:payments-" + UUID.randomUUID()
+                + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1");
+        values.put("billing.gateway.base-url", GATEWAY.baseUrl());
+        values.put("billing.gateway.initial-backoff", "PT0.01S");
+        values.put("billing.gateway.read-timeout", "PT5S");
+        values.put("billing.payments.reconcile-interval", "PT1H");
+        values.putAll(overrides);
+        values.forEach((name, value) -> registry.add(name, () -> value));
     }
 
     @BeforeEach

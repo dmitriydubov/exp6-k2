@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.billing.support.GatewayStub;
 import com.example.billing.support.GatewayStub.Reply;
-import com.example.billing.support.PaymentApiSupport;
+import com.example.billing.support.StandardPaymentApiSupport;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +24,7 @@ import tools.jackson.databind.JsonNode;
 @Tag("risk-infra-errors")
 @Tag("risk-state")
 @Tag("risk-contract")
-class PaymentApiTest extends PaymentApiSupport {
+class PaymentApiTest extends StandardPaymentApiSupport {
 
     private static final String DECLINED = "{\"chargeId\":\"ch_3\",\"status\":\"DECLINED\",\"declineCode\":\"insufficient_funds\"}";
 
@@ -291,6 +291,42 @@ class PaymentApiTest extends PaymentApiSupport {
 
         assertEquals(List.of("1:true", "2:true"), versions);
         assertFalse(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/schema.sql")));
+    }
+
+    @Test
+    @DisplayName("AC-35: списание, возврат и запросы статуса идут без открытой транзакции БД")
+    void gatewayCallsRunOutsideTransactions() {
+        String paymentId = pay(openInvoice().id(), "pay-1").text("id");
+        GATEWAY.always(com.example.billing.support.GatewayStub.REFUND, Reply.json(503, "{}"));
+        refund(paymentId, "ref-1", "10.00");
+        GATEWAY.always(CHARGE, Reply.json(503, "{}"));
+        pay(openInvoice().id(), "pay-1");
+        clock.set(java.time.Instant.parse("2027-03-10T12:15:00Z"));
+
+        post("/api/payments/reconcile", "");
+
+        List<String> operations = gatewayCalls.calls().stream().map(call -> call.operation()).distinct().toList();
+        assertEquals(List.of("charge", "refund", "findCharge", "findRefund"), operations);
+        assertTrue(gatewayCalls.calls().stream().noneMatch(call -> call.inTransaction()));
+    }
+
+    @Test
+    @DisplayName("AC-34: прежние эндпоинты счёта без платежей — поля и коды прежние, новых кодов нет")
+    void formerInvoiceEndpointsKeepContract() {
+        Invoice invoice = openInvoice();
+        Invoice other = openInvoice();
+
+        Answer paid = post("/api/invoices/" + invoice.id() + "/pay", "");
+        Answer voided = post("/api/invoices/" + other.id() + "/void", "");
+
+        assertEquals(List.of("id", "subscriptionId", "accountId", "kind", "periodStart", "periodEnd", "lines", "subtotal",
+                "total", "status", "issuedAt", "paidAt"), paid.json().propertyNames().stream().toList());
+        assertEquals(List.of(200, 200), List.of(paid.status(), voided.status()));
+        assertError(post("/api/invoices/" + invoice.id() + "/void", ""), 422, "INVOICE_NOT_OPEN", "PAID");
+        assertError(post("/api/invoices/unknown-1/pay", ""), 404, "NOT_FOUND", "unknown-1");
+        assertError(post("/api/invoices/bad%20id/pay", ""), 400, "VALIDATION", "invoiceId");
+        assertEquals(200, get("/api/accounts/" + invoice.accountId() + "/invoices").status());
+        assertTrue(GATEWAY.requests().isEmpty());
     }
 
     private static List<String> fieldNames(Object payload) {
