@@ -7,6 +7,7 @@ import com.example.billing.application.AuditService;
 import com.example.billing.application.IdGenerator;
 import com.example.billing.application.InvoiceRepository;
 import com.example.billing.application.InvoiceService;
+import com.example.billing.application.OpenInvoiceGuard;
 import com.example.billing.application.PlanRepository;
 import com.example.billing.application.PlanService;
 import com.example.billing.application.SubscriptionRepository;
@@ -86,7 +87,8 @@ public class ServiceConfiguration {
             AccountService accountService,
             PlanService planService,
             UsageService usageService,
-            AuditService auditService
+            AuditService auditService,
+            OpenInvoiceGuard openInvoiceGuard
     ) {
         return new InvoiceService(
                 invoices,
@@ -95,6 +97,7 @@ public class ServiceConfiguration {
                 planService,
                 usageService,
                 auditService,
+                openInvoiceGuard,
                 ids,
                 clock
         );

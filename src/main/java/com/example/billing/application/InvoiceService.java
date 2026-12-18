@@ -17,7 +17,8 @@ import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Closes billing periods and settles or voids invoices.
+ * Closes billing periods and settles or voids invoices; manual payment and voiding lock the invoice row and are refused
+ * while a gateway payment of the invoice is in progress.
  */
 public class InvoiceService {
 
@@ -30,6 +31,7 @@ public class InvoiceService {
     private final PlanService plans;
     private final UsageService usage;
     private final AuditService audit;
+    private final OpenInvoiceGuard guard;
     private final IdGenerator ids;
     private final Clock clock;
 
@@ -40,6 +42,7 @@ public class InvoiceService {
             PlanService plans,
             UsageService usage,
             AuditService audit,
+            OpenInvoiceGuard guard,
             IdGenerator ids,
             Clock clock
     ) {
@@ -49,6 +52,7 @@ public class InvoiceService {
         this.plans = plans;
         this.usage = usage;
         this.audit = audit;
+        this.guard = guard;
         this.ids = ids;
         this.clock = clock;
     }
@@ -125,10 +129,9 @@ public class InvoiceService {
     }
 
     private Invoice requireOpenInvoice(String rawInvoiceId) {
-        Invoice current = getById(rawInvoiceId);
-        if (current.status() != InvoiceStatus.OPEN) {
-            throw BillingException.unprocessable("INVOICE_NOT_OPEN", current.status().name());
-        }
+        String id = InputValidator.requireKey(rawInvoiceId, "invoiceId");
+        Invoice current = invoices.lockById(id).orElseThrow(() -> BillingException.notFound(id));
+        guard.requireOpenWithoutPayment(current);
         return current;
     }
 }
