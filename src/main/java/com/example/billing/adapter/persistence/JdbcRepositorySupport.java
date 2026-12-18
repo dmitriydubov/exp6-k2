@@ -1,5 +1,6 @@
 package com.example.billing.adapter.persistence;
 
+import com.example.billing.domain.Money;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -64,6 +65,10 @@ final class JdbcRepositorySupport {
 
     static OffsetDateTime toUtc(Instant instant) {
         return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    static Money readMoney(ResultSet rs, String column) throws SQLException {
+        return Money.ofDecimal(rs.getBigDecimal(column));
     }
 
     static Instant readInstant(ResultSet rs, String column) throws SQLException {
