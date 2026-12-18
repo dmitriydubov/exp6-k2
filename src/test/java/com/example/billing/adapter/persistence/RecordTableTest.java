@@ -2,6 +2,7 @@ package com.example.billing.adapter.persistence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.billing.domain.Money;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -89,9 +91,15 @@ class RecordTableTest {
     }
 
     @Test
-    @DisplayName("AC-23: параметр, которого нет в полях записи, — ошибка запроса, не тихий NULL")
+    @DisplayName("Параметр запроса, которого нет среди полей записи, — ошибка запроса, а не тихий NULL")
     void unknownParameterIsRejected() {
         RecordParameterSource source = new RecordParameterSource(new Entry("e", Money.ZERO, RefundStatus.FAILED, T0, "n"));
+        Entry entry = new Entry("e", Money.ZERO, RefundStatus.FAILED, T0, "n");
+
+        assertThrows(InvalidDataAccessApiUsageException.class, () -> table.write(
+                "INSERT INTO entries (id, amount, status, created_at, note) VALUES (:id, :amount, :status, :createdAt, "
+                        + ":missing)", entry));
+        assertTrue(jdbc.sql("SELECT id FROM entries").query(String.class).list().isEmpty());
 
         assertTrue(source.hasValue("amount"));
         assertFalse(source.hasValue("missing"));

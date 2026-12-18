@@ -5,6 +5,7 @@ import static com.example.billing.support.GatewayStub.CHARGE_LOOKUP;
 import static com.example.billing.support.GatewayStub.REFUND;
 import static com.example.billing.support.GatewayStub.REFUND_LOOKUP;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.billing.application.ChargeReceipt;
@@ -29,8 +30,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 @Tag("risk-infra-errors")
 @Tag("risk-storage")
@@ -170,6 +174,26 @@ class RestClientPaymentGatewayTest {
         assertEquals("ref-id-1", request.idempotencyKey());
         assertEquals("application/json", request.contentType());
         assertEquals("{\"chargeId\":\"ch_1\",\"merchantReference\":\"ref-id-1\",\"amount\":\"30.00\"}", request.body());
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("AC-38: временная ошибка и отказ шлюза пишутся в журнал с операцией, записью и кодом; итог и 404 статуса — нет")
+    void temporaryFailuresAndRefusalsAreLogged(CapturedOutput output) {
+        chargeAnswering(Reply.json(503, "{\"secretish\":\"body\"}"));
+        chargeAnswering(Reply.json(422, "{}"));
+        chargeAnswering(GatewayStub.CHARGED);
+        STUB.script(CHARGE_LOOKUP, Reply.json(404, "{}"));
+        gateway.findCharge("pay-id-2");
+        gateway(GatewayStub.closedPortUrl(), "USD", Duration.ofSeconds(1)).findRefund("ref-id-9");
+
+        String log = output.getOut();
+        assertTrue(log.contains("Gateway POST /v1/charges for pay-id-1 answered HTTP 503: UNAVAILABLE"), log);
+        assertTrue(log.contains("Gateway POST /v1/charges for pay-id-1 answered HTTP 422: REJECTED"), log);
+        assertTrue(log.contains("Gateway GET /v1/refunds for ref-id-9 failed: ResourceAccessException"), log);
+        assertEquals(2, log.split("answered HTTP", -1).length - 1, log);
+        assertFalse(log.contains("pay-id-2"), log);
+        assertFalse(log.contains("secretish"), log);
     }
 
     @Test

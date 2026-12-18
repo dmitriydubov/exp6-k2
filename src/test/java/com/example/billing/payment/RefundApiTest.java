@@ -136,6 +136,7 @@ class RefundApiTest extends StandardPaymentApiSupport {
         Answer huge = assertTimeoutPreemptively(Duration.ofSeconds(1), () -> refund(paymentId, "ref-1", "1E+20000000"));
         assertRefused(huge, 400, "VALIDATION", "amount");
         assertRefused(refund(paymentId, "ref-1", "1000000000000.00"), 400, "VALIDATION", "amount");
+        assertRefused(refund("unknown-payment", "ref-1", "1E+2147483647"), 400, "VALIDATION", "amount");
         assertRefused(refund(paymentId, "ref-1", "0.00"), 400, "VALIDATION", "amount");
         assertRefused(post("/api/payments/" + paymentId + "/refunds", "{broken"), 400, "VALIDATION", "body");
         assertRefused(refund("unknown-payment", "ref-1", "1.00"), 404, "NOT_FOUND", "unknown-payment");

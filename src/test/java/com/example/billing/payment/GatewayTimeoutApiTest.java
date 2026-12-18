@@ -2,13 +2,18 @@ package com.example.billing.payment;
 
 import static com.example.billing.application.WebhookSigner.T0_SECONDS;
 import static com.example.billing.support.GatewayStub.CHARGE;
+import static com.example.billing.support.GatewayStub.CHARGE_LOOKUP;
+import static com.example.billing.support.GatewayStub.REFUND;
+import static com.example.billing.support.GatewayStub.REFUND_LOOKUP;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.billing.application.WebhookSigner;
 import com.example.billing.support.GatewayStub;
+import com.example.billing.support.GatewayStub.Reply;
 import com.example.billing.support.PaymentApiSupport;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -55,6 +60,27 @@ class GatewayTimeoutApiTest extends PaymentApiSupport {
         assertEquals("SUCCEEDED", answer.text("status"));
         assertTrue(elapsed.compareTo(Duration.ofMillis(250)) > 0 && elapsed.compareTo(Duration.ofMillis(900)) < 0,
                 elapsed.toString());
+    }
+
+    @Test
+    @DisplayName("AC-20, AC-21: ответ на запрос статуса задержан дольше read-timeout — stillPending, один вызов за прогон, без изменений")
+    void delayedStatusAnswersLeaveRecordsPending() {
+        GATEWAY.script(CHARGE, Reply.json(503, "{}"), Reply.json(503, "{}"), Reply.json(503, "{}"));
+        String paymentId = pay(openInvoice().id(), "pay-1").text("id");
+        String paidId = pay(openInvoice().id(), "pay-1").text("id");
+        GATEWAY.always(REFUND, Reply.json(503, "{}"));
+        String refundId = refund(paidId, "ref-1", "10.00").text("id");
+        clock.set(Instant.parse("2027-03-10T12:15:00Z"));
+        GATEWAY.always(CHARGE_LOOKUP, GatewayStub.CHARGED.delayedBy(Duration.ofSeconds(1)));
+        GATEWAY.always(REFUND_LOOKUP, GatewayStub.REFUNDED.delayedBy(Duration.ofSeconds(1)));
+
+        Answer report = post("/api/payments/reconcile", "");
+
+        assertEquals(json("{\"checked\":2,\"succeeded\":0,\"failed\":0,\"stillPending\":2}"), report.json());
+        assertEquals(List.of(1, 1), List.of(GATEWAY.requests(CHARGE_LOOKUP).size(), GATEWAY.requests(REFUND_LOOKUP).size()));
+        assertEquals("PENDING", get("/api/payments/" + paymentId).text("status"));
+        assertEquals("PENDING", get("/api/payments/" + paidId + "/refunds").json().get(0).get("status").asString());
+        assertEquals(refundId, get("/api/payments/" + paidId + "/refunds").json().get(0).get("id").asString());
     }
 
     @Test

@@ -18,7 +18,8 @@ class AmountValidatorTest {
 
     @ParameterizedTest(name = "AC-26: сумма {0} отвергается как amount")
     @ValueSource(strings = {"", "   ", "0.00", "0", "-1.00", "-0.00", "30.001", "abc", "1E+20000000", "1E-20000000",
-        "0E-20000000", "1000000000000.00", "1000000000000", "1E+12"})
+        "0E-20000000", "1000000000000.00", "1000000000000", "1E+12", "1E+2147483647", "12E+2147483646",
+        "1E+2147483648", "1E-2147483647"})
     void rejectsAmountsOutsideColumn(String raw) {
         BillingException refused = assertTimeoutPreemptively(Duration.ofSeconds(1),
                 () -> assertThrows(BillingException.class, () -> AmountValidator.requirePositiveAmount(raw, "amount")));

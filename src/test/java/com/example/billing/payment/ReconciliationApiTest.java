@@ -18,6 +18,10 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.config.IntervalTask;
+import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.scheduling.config.ScheduledTaskHolder;
 
 @Tag("risk-time")
 @Tag("risk-order")
@@ -26,6 +30,9 @@ import org.junit.jupiter.api.Test;
 @Tag("risk-atomicity")
 @Tag("risk-state")
 class ReconciliationApiTest extends StandardPaymentApiSupport {
+
+    @Autowired
+    private ScheduledTaskHolder scheduledTasks;
 
     private static final Instant JUST_BEFORE = Instant.parse("2027-03-10T12:14:59Z");
     private static final Instant AT_CUTOFF = Instant.parse("2027-03-10T12:15:00Z");
@@ -128,14 +135,21 @@ class ReconciliationApiTest extends StandardPaymentApiSupport {
     }
 
     @Test
-    @DisplayName("AC-22: при reconcile-interval PT1H фоновых запросов статуса за время теста нет")
-    void hourlyReconciliationDoesNotRunEarly() throws InterruptedException {
+    @DisplayName("AC-22: при reconcile-interval PT1H задача сверки ждёт час до первого прогона, фоновых запросов статуса нет")
+    void hourlyReconciliationDoesNotRunEarly() {
         stuckPayment();
         clock.set(Instant.parse("2027-03-10T13:00:00Z"));
         GATEWAY.always(CHARGE_LOOKUP, GatewayStub.CHARGED);
 
-        Thread.sleep(Duration.ofMillis(1500));
+        ScheduledTask job = scheduledTasks.getScheduledTasks().stream()
+                .filter(task -> task.toString().contains("ReconciliationJob"))
+                .findAny().orElseThrow();
+        IntervalTask interval = (IntervalTask) job.getTask();
 
-        assertTrue(GATEWAY.requests(CHARGE_LOOKUP).isEmpty());
+        assertEquals(List.of(Duration.ofHours(1), Duration.ofHours(1)),
+                List.of(interval.getInitialDelayDuration(), interval.getIntervalDuration()));
+        assertTrue(job.nextExecution().isAfter(Instant.now().plus(Duration.ofMinutes(50))));
+        await().during(Duration.ofMillis(1500)).atMost(Duration.ofSeconds(3))
+                .until(() -> GATEWAY.requests(CHARGE_LOOKUP).isEmpty());
     }
 }

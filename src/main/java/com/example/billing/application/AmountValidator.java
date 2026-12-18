@@ -5,7 +5,8 @@ import java.math.BigDecimal;
 
 /**
  * Parses a positive monetary amount that fits {@code NUMERIC(14, 2)}: at most 64 characters, at most 12 integer
- * digits checked before any rescaling, at most two significant decimals.
+ * digits checked before any rescaling (counted in {@code long}: an exponent near the {@code int} limit must not wrap
+ * around), at most two significant decimals.
  */
 public final class AmountValidator {
 
@@ -26,7 +27,8 @@ public final class AmountValidator {
     }
 
     private static BigDecimal requireColumnFit(BigDecimal parsed, String field) {
-        if (parsed.precision() - parsed.scale() > MAX_INTEGER_DIGITS) {
+        long integerDigits = (long) parsed.precision() - parsed.scale();
+        if (integerDigits > MAX_INTEGER_DIGITS) {
             throw BillingException.invalid(field);
         }
         BigDecimal stripped = parsed.stripTrailingZeros();

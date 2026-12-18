@@ -299,7 +299,7 @@ class PaymentServiceTest {
     }
 
     @Test
-    @DisplayName("AC-36: успешное списание по счёту, который уже не OPEN, — ошибка шага, счёт и outbox не меняются")
+    @DisplayName("Успешное списание по счёту, который уже не OPEN, — шаг итога падает до записи счёта, outbox и аудита")
     void succeededChargeOfClosedInvoiceFailsTheStep() {
         PaymentTestFixture fx = new PaymentTestFixture();
         Invoice invoice = fx.openInvoice("org-a");
