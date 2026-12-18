@@ -18,27 +18,22 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public class RefundLedger {
 
-    private static final String ENTITY_PAYMENT = "PAYMENT";
-
     private final PaymentRepository payments;
     private final RefundRepository refunds;
-    private final OutboxService outbox;
-    private final AuditService audit;
+    private final PaymentJournal journal;
     private final IdGenerator ids;
     private final Clock clock;
 
     public RefundLedger(
             PaymentRepository payments,
             RefundRepository refunds,
-            OutboxService outbox,
-            AuditService audit,
+            PaymentJournal journal,
             IdGenerator ids,
             Clock clock
     ) {
         this.payments = payments;
         this.refunds = refunds;
-        this.outbox = outbox;
-        this.audit = audit;
+        this.journal = journal;
         this.ids = ids;
         this.clock = clock;
     }
@@ -91,7 +86,6 @@ public class RefundLedger {
     private void recordRefunded(Payment payment, Refund refund) {
         Payment refunded = PaymentLifecycle.applyRefund(payment, refund.amount(), clock.instant());
         payments.saveRefundTotals(refunded);
-        outbox.append(ENTITY_PAYMENT, payment.id(), "PAYMENT_REFUNDED", PaymentEvents.paymentRefunded(refunded, refund));
-        audit.append(ENTITY_PAYMENT, payment.id(), "PAYMENT_REFUNDED", PaymentEvents.refundedAudit(refunded, refund));
+        journal.paymentRefunded(refunded, refund);
     }
 }

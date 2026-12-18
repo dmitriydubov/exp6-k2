@@ -5,7 +5,8 @@ import com.example.billing.domain.Resolution;
 import java.util.Optional;
 
 /**
- * Maps gateway answers about a refund to the outcome of a pending refund; empty means the refund stays pending.
+ * Maps gateway answers about a refund to the outcome of a pending refund: a refund the gateway never created fails
+ * as {@code NOT_REFUNDED}; empty means the refund stays pending.
  */
 public final class RefundResolutions {
 
@@ -15,27 +16,18 @@ public final class RefundResolutions {
     private RefundResolutions() {
     }
 
-    public static Optional<Resolution<RefundStatus>> ofRefund(GatewayReply<RefundReceipt> reply) {
+    public static Optional<Resolution<RefundStatus>> of(GatewayReply<RefundReceipt> reply) {
         return switch (reply.kind()) {
             case ACCEPTED -> reply.receipt().map(RefundResolutions::ofReceipt);
             case REJECTED -> Optional.of(
                     new Resolution<>(RefundStatus.FAILED, null, "GATEWAY_REJECTED:" + reply.httpStatus()));
-            case NOT_FOUND, UNAVAILABLE -> Optional.empty();
-        };
-    }
-
-    public static Optional<Resolution<RefundStatus>> ofStatusQuery(GatewayReply<RefundReceipt> reply) {
-        return switch (reply.kind()) {
-            case ACCEPTED -> reply.receipt().map(RefundResolutions::ofReceipt);
             case NOT_FOUND -> Optional.of(NOT_REFUNDED);
-            case REJECTED, UNAVAILABLE -> Optional.empty();
+            case UNAVAILABLE -> Optional.empty();
         };
     }
 
     private static Resolution<RefundStatus> ofReceipt(RefundReceipt receipt) {
-        return switch (receipt.status()) {
-            case SUCCEEDED -> new Resolution<>(RefundStatus.SUCCEEDED, receipt.refundId(), null);
-            case FAILED -> new Resolution<>(RefundStatus.FAILED, receipt.refundId(), "FAILED");
-        };
+        String failureReason = receipt.status() == GatewayRefundStatus.FAILED ? "FAILED" : null;
+        return new Resolution<>(receipt.status().refundStatus(), receipt.refundId(), failureReason);
     }
 }

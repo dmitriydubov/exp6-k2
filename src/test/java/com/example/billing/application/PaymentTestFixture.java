@@ -29,20 +29,23 @@ public final class PaymentTestFixture {
     public final RecordingOutboxPublisher publisher = new RecordingOutboxPublisher();
 
     public final OutboxService outboxService = new OutboxService(outbox, billing.ids, billing.clock);
+    public final PaymentJournal journal = new PaymentJournal(outboxService, billing.auditService);
     public final GatewayRetrier retrier;
     public final PaymentLedger paymentLedger = new PaymentLedger(billing.invoices, payments, billing.invoiceGuard,
-            outboxService, billing.auditService, billing.ids, billing.clock);
+            journal, billing.ids, billing.clock);
     public final PaymentService paymentService;
-    public final RefundLedger refundLedger = new RefundLedger(payments, refunds, outboxService, billing.auditService,
-            billing.ids, billing.clock);
+    public final RefundLedger refundLedger = new RefundLedger(payments, refunds, journal, billing.ids, billing.clock);
     public final RefundService refundService;
+    public final PaymentQueryService queries = new PaymentQueryService(payments, refunds, billing.invoiceService);
     public final WebhookLedger webhookLedger = new WebhookLedger(gatewayEvents, payments, paymentLedger, billing.clock);
     public final GatewayWebhookService webhookService = new GatewayWebhookService(
             new WebhookSignatureVerifier(SECRET, Duration.ofMinutes(5), billing.clock),
             new StubWebhookBodyParser(),
             webhookLedger);
-    public final ReconciliationService reconciliation = new ReconciliationService(payments, refunds, paymentLedger,
-            refundLedger, gateway, Duration.ofMinutes(15), billing.clock);
+    public final ReconciliationService reconciliation = new ReconciliationService(
+            new StuckRecordReconciler<>(payments, new PaymentStatusCheck(paymentLedger, gateway, billing.clock)),
+            new StuckRecordReconciler<>(refunds, new RefundStatusCheck(refundLedger, gateway)),
+            Duration.ofMinutes(15), billing.clock);
     public final OutboxRelay relay = new OutboxRelay(outbox, publisher, billing.clock);
 
     public PaymentTestFixture() {
@@ -52,8 +55,8 @@ public final class PaymentTestFixture {
     public PaymentTestFixture(RetryPolicy policy) {
         billing.setNow(T0);
         retrier = new GatewayRetrier(policy, pause);
-        paymentService = new PaymentService(paymentLedger, payments, billing.invoices, gateway, retrier, billing.clock);
-        refundService = new RefundService(refundLedger, payments, refunds, gateway, retrier);
+        paymentService = new PaymentService(paymentLedger, gateway, retrier, billing.clock);
+        refundService = new RefundService(refundLedger, gateway, retrier);
     }
 
     /** Plan PAY_M (60.25 per seat), organization with two seats from 2027-03-01: open invoice of 120.50. */

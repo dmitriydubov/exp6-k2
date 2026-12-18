@@ -4,10 +4,12 @@ import com.example.billing.application.ChargeEvent;
 import com.example.billing.application.GatewayEventRepository;
 import java.time.Instant;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
 
 /**
  * Relational store of accepted webhook events; the {@code event_id} key rejects a second delivery.
  */
+@Repository
 public class JdbcGatewayEventRepository implements GatewayEventRepository {
 
     private final JdbcClient jdbc;

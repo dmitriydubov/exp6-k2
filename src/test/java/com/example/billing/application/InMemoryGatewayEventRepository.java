@@ -17,6 +17,6 @@ public final class InMemoryGatewayEventRepository implements GatewayEventReposit
     }
 
     public Map<String, Instant> received() {
-        return Map.copyOf(received);
+        return new LinkedHashMap<>(received);
     }
 }

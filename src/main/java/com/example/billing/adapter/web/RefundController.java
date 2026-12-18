@@ -1,6 +1,7 @@
 package com.example.billing.adapter.web;
 
 import com.example.billing.application.CreateRefundCommand;
+import com.example.billing.application.PaymentQueryService;
 import com.example.billing.application.RefundService;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
@@ -19,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class RefundController {
 
     private final RefundService refunds;
+    private final PaymentQueryService queries;
 
-    public RefundController(RefundService refunds) {
+    public RefundController(RefundService refunds, PaymentQueryService queries) {
         this.refunds = refunds;
+        this.queries = queries;
     }
 
     @PostMapping
@@ -32,8 +35,6 @@ public class RefundController {
 
     @GetMapping
     public List<RefundView> list(@PathVariable("paymentId") String paymentId) {
-        return refunds.listByPayment(paymentId).stream()
-                .map(refund -> PaymentViewMapper.toRefundView(refund, false))
-                .toList();
+        return PaymentViewMapper.toRefundViews(queries.listRefunds(paymentId));
     }
 }

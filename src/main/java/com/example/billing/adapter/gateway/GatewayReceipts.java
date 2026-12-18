@@ -7,8 +7,6 @@ import com.example.billing.application.RefundReceipt;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -20,24 +18,22 @@ final class GatewayReceipts {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final int MAX_GATEWAY_TEXT = 200;
-    private static final Set<String> CHARGE_STATUSES = namesOf(GatewayChargeStatus.values());
-    private static final Set<String> REFUND_STATUSES = namesOf(GatewayRefundStatus.values());
 
     private GatewayReceipts() {
     }
 
     static Optional<ChargeReceipt> charge(byte[] body) {
         return read(body, ChargeBody.class)
-                .filter(parsed -> isIdentifier(parsed.chargeId()) && CHARGE_STATUSES.contains(parsed.status()))
-                .filter(parsed -> fitsColumn(Objects.requireNonNullElse(parsed.declineCode(), "")))
-                .map(parsed -> new ChargeReceipt(parsed.chargeId(), GatewayChargeStatus.valueOf(parsed.status()),
-                        Objects.requireNonNullElse(parsed.declineCode(), "")));
+                .filter(parsed -> isIdentifier(parsed.chargeId()) && fitsColumn(declineCodeOf(parsed)))
+                .flatMap(parsed -> statusOf(GatewayChargeStatus.class, parsed.status())
+                        .map(status -> new ChargeReceipt(parsed.chargeId(), status, declineCodeOf(parsed))));
     }
 
     static Optional<RefundReceipt> refund(byte[] body) {
         return read(body, RefundBody.class)
-                .filter(parsed -> isIdentifier(parsed.refundId()) && REFUND_STATUSES.contains(parsed.status()))
-                .map(parsed -> new RefundReceipt(parsed.refundId(), GatewayRefundStatus.valueOf(parsed.status())));
+                .filter(parsed -> isIdentifier(parsed.refundId()))
+                .flatMap(parsed -> statusOf(GatewayRefundStatus.class, parsed.status())
+                        .map(status -> new RefundReceipt(parsed.refundId(), status)));
     }
 
     private static <T> Optional<T> read(byte[] body, Class<T> type) {
@@ -48,16 +44,20 @@ final class GatewayReceipts {
         }
     }
 
+    private static <E extends Enum<E>> Optional<E> statusOf(Class<E> type, String raw) {
+        return Arrays.stream(type.getEnumConstants()).filter(status -> status.name().equals(raw)).findAny();
+    }
+
+    private static String declineCodeOf(ChargeBody parsed) {
+        return Objects.requireNonNullElse(parsed.declineCode(), "");
+    }
+
     private static boolean isIdentifier(String value) {
         return value != null && !value.isBlank() && fitsColumn(value);
     }
 
     private static boolean fitsColumn(String value) {
         return value.length() <= MAX_GATEWAY_TEXT;
-    }
-
-    private static Set<String> namesOf(Enum<?>[] values) {
-        return Arrays.stream(values).map(Enum::name).collect(Collectors.toUnmodifiableSet());
     }
 
     record ChargeBody(String chargeId, String status, String declineCode) {

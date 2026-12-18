@@ -4,11 +4,14 @@ import com.example.billing.application.AuditService;
 import com.example.billing.application.GatewayRetrier;
 import com.example.billing.application.IdGenerator;
 import com.example.billing.application.InvoiceRepository;
+import com.example.billing.application.InvoiceService;
 import com.example.billing.application.OpenInvoiceGuard;
 import com.example.billing.application.OutboxRepository;
 import com.example.billing.application.OutboxService;
 import com.example.billing.application.PaymentGateway;
+import com.example.billing.application.PaymentJournal;
 import com.example.billing.application.PaymentLedger;
+import com.example.billing.application.PaymentQueryService;
 import com.example.billing.application.PaymentRepository;
 import com.example.billing.application.PaymentService;
 import com.example.billing.application.RefundLedger;
@@ -43,37 +46,32 @@ public class PaymentServiceConfiguration {
     }
 
     @Bean
-    public OutboxService outboxService(OutboxRepository outbox) {
-        return new OutboxService(outbox, ids, clock);
+    public PaymentJournal paymentJournal(OutboxRepository outbox, AuditService auditService) {
+        return new PaymentJournal(new OutboxService(outbox, ids, clock), auditService);
     }
 
     @Bean
-    public PaymentLedger paymentLedger(
-            InvoiceRepository invoices,
-            OpenInvoiceGuard openInvoiceGuard,
-            OutboxService outboxService,
-            AuditService auditService
-    ) {
-        return new PaymentLedger(invoices, payments, openInvoiceGuard, outboxService, auditService, ids, clock);
+    public PaymentLedger paymentLedger(InvoiceRepository invoices, OpenInvoiceGuard guard, PaymentJournal journal) {
+        return new PaymentLedger(invoices, payments, guard, journal, ids, clock);
     }
 
     @Bean
-    public PaymentService paymentService(
-            PaymentLedger paymentLedger,
-            InvoiceRepository invoices,
-            PaymentGateway gateway,
-            GatewayRetrier gatewayRetrier
-    ) {
-        return new PaymentService(paymentLedger, payments, invoices, gateway, gatewayRetrier, clock);
+    public PaymentService paymentService(PaymentLedger ledger, PaymentGateway gateway, GatewayRetrier retrier) {
+        return new PaymentService(ledger, gateway, retrier, clock);
     }
 
     @Bean
-    public RefundLedger refundLedger(OutboxService outboxService, AuditService auditService) {
-        return new RefundLedger(payments, refunds, outboxService, auditService, ids, clock);
+    public RefundLedger refundLedger(PaymentJournal journal) {
+        return new RefundLedger(payments, refunds, journal, ids, clock);
     }
 
     @Bean
-    public RefundService refundService(RefundLedger refundLedger, PaymentGateway gateway, GatewayRetrier gatewayRetrier) {
-        return new RefundService(refundLedger, payments, refunds, gateway, gatewayRetrier);
+    public RefundService refundService(RefundLedger ledger, PaymentGateway gateway, GatewayRetrier retrier) {
+        return new RefundService(ledger, gateway, retrier);
+    }
+
+    @Bean
+    public PaymentQueryService paymentQueryService(InvoiceService invoiceService) {
+        return new PaymentQueryService(payments, refunds, invoiceService);
     }
 }

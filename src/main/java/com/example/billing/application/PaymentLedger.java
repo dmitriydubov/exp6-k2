@@ -10,19 +10,15 @@ import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Transactional write steps of a payment: recording it as pending and recording its outcome with the invoice, outbox
- * and audit changes. Each step starts by locking the invoice row.
+ * Transactional write steps of a payment: recording it as pending and recording its outcome together with the
+ * invoice, outbox and audit changes. Each step starts by locking the invoice row.
  */
 public class PaymentLedger {
-
-    private static final String ENTITY_PAYMENT = "PAYMENT";
-    private static final String ENTITY_INVOICE = "INVOICE";
 
     private final InvoiceRepository invoices;
     private final PaymentRepository payments;
     private final OpenInvoiceGuard guard;
-    private final OutboxService outbox;
-    private final AuditService audit;
+    private final PaymentJournal journal;
     private final IdGenerator ids;
     private final Clock clock;
 
@@ -30,16 +26,14 @@ public class PaymentLedger {
             InvoiceRepository invoices,
             PaymentRepository payments,
             OpenInvoiceGuard guard,
-            OutboxService outbox,
-            AuditService audit,
+            PaymentJournal journal,
             IdGenerator ids,
             Clock clock
     ) {
         this.invoices = invoices;
         this.payments = payments;
         this.guard = guard;
-        this.outbox = outbox;
-        this.audit = audit;
+        this.journal = journal;
         this.ids = ids;
         this.clock = clock;
     }
@@ -72,19 +66,17 @@ public class PaymentLedger {
 
     private void recordOutcome(Invoice invoice, Payment resolved, Instant paidAt) {
         if (resolved.status() == PaymentStatus.SUCCEEDED) {
-            recordPaid(invoice, resolved, paidAt);
+            markInvoicePaid(invoice, resolved, paidAt);
+            journal.paymentSucceeded(invoice, resolved, paidAt);
         }
         if (resolved.status() == PaymentStatus.FAILED) {
-            outbox.append(ENTITY_PAYMENT, resolved.id(), "PAYMENT_FAILED", PaymentEvents.paymentFailed(resolved));
+            journal.paymentFailed(resolved);
         }
     }
 
-    private void recordPaid(Invoice invoice, Payment payment, Instant paidAt) {
+    private void markInvoicePaid(Invoice invoice, Payment payment, Instant paidAt) {
         if (!invoices.markPaid(invoice.id(), paidAt)) {
             throw new IllegalStateException("Invoice " + invoice.id() + " is not open for payment " + payment.id());
         }
-        outbox.append(ENTITY_INVOICE, invoice.id(), "INVOICE_PAID", PaymentEvents.invoicePaid(invoice, payment, paidAt));
-        audit.append(ENTITY_PAYMENT, payment.id(), "PAYMENT_SUCCEEDED", PaymentEvents.succeededAudit(payment));
-        audit.append(ENTITY_INVOICE, invoice.id(), "INVOICE_PAID", "total=" + invoice.total());
     }
 }

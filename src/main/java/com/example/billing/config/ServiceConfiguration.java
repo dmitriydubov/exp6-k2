@@ -26,17 +26,20 @@ public class ServiceConfiguration {
 
     private final SubscriptionRepository subscriptions;
     private final InvoiceRepository invoices;
+    private final OpenInvoiceGuard guard;
     private final IdGenerator ids;
     private final Clock clock;
 
     public ServiceConfiguration(
             SubscriptionRepository subscriptions,
             InvoiceRepository invoices,
+            OpenInvoiceGuard guard,
             IdGenerator ids,
             Clock clock
     ) {
         this.subscriptions = subscriptions;
         this.invoices = invoices;
+        this.guard = guard;
         this.ids = ids;
         this.clock = clock;
     }
@@ -87,8 +90,7 @@ public class ServiceConfiguration {
             AccountService accountService,
             PlanService planService,
             UsageService usageService,
-            AuditService auditService,
-            OpenInvoiceGuard openInvoiceGuard
+            AuditService auditService
     ) {
         return new InvoiceService(
                 invoices,
@@ -97,7 +99,7 @@ public class ServiceConfiguration {
                 planService,
                 usageService,
                 auditService,
-                openInvoiceGuard,
+                guard,
                 ids,
                 clock
         );

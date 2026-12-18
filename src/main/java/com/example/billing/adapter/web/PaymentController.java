@@ -1,6 +1,7 @@
 package com.example.billing.adapter.web;
 
 import com.example.billing.application.CreatePaymentCommand;
+import com.example.billing.application.PaymentQueryService;
 import com.example.billing.application.PaymentService;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
@@ -19,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentController {
 
     private final PaymentService payments;
+    private final PaymentQueryService queries;
 
-    public PaymentController(PaymentService payments) {
+    public PaymentController(PaymentService payments, PaymentQueryService queries) {
         this.payments = payments;
+        this.queries = queries;
     }
 
     @PostMapping("/invoices/{invoiceId}/payments")
@@ -32,13 +35,11 @@ public class PaymentController {
 
     @GetMapping("/invoices/{invoiceId}/payments")
     public List<PaymentView> listByInvoice(@PathVariable("invoiceId") String invoiceId) {
-        return payments.listByInvoice(invoiceId).stream()
-                .map(payment -> PaymentViewMapper.toPaymentView(payment, false))
-                .toList();
+        return PaymentViewMapper.toPaymentViews(queries.listByInvoice(invoiceId));
     }
 
     @GetMapping("/payments/{paymentId}")
     public PaymentView get(@PathVariable("paymentId") String paymentId) {
-        return PaymentViewMapper.toPaymentView(payments.getById(paymentId), false);
+        return PaymentViewMapper.toPaymentView(queries.getPayment(paymentId), false);
     }
 }

@@ -6,20 +6,22 @@ import com.example.billing.domain.OutboxEvent;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Relational outbox: the payload is stored as a JSON object, unpublished events are read in write order.
+ * Relational outbox: the payload is stored as a JSON object and read back in its field order, unpublished events are
+ * read in write order.
  */
+@Repository
 public class JdbcOutboxRepository implements OutboxRepository {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final TypeReference<LinkedHashMap<String, String>> PAYLOAD = new TypeReference<>() {
+    private static final TypeReference<Map<String, String>> PAYLOAD = new TypeReference<>() {
     };
 
     private final JdbcClient jdbc;

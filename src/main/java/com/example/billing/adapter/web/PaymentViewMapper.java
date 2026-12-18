@@ -7,6 +7,7 @@ import com.example.billing.domain.Payment;
 import com.example.billing.domain.PaymentStatus;
 import com.example.billing.domain.Refund;
 import com.example.billing.domain.RefundStatus;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -60,6 +61,14 @@ public final class PaymentViewMapper {
                 refund.updatedAt().toString(),
                 replayed
         );
+    }
+
+    public static List<PaymentView> toPaymentViews(List<Payment> payments) {
+        return payments.stream().map(payment -> toPaymentView(payment, false)).toList();
+    }
+
+    public static List<RefundView> toRefundViews(List<Refund> refunds) {
+        return refunds.stream().map(refund -> toRefundView(refund, false)).toList();
     }
 
     public static ReconciliationView toReconciliationView(ReconciliationReport report) {

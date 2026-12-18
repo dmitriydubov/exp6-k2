@@ -224,11 +224,11 @@ class RefundServiceTest {
         Refund first = fx.refund(payment, "ref-1", "10.00").record();
         Refund second = fx.refund(payment, "ref-2", "20.00").record();
 
-        assertEquals(List.of(first, second), fx.refundService.listByPayment(payment.id()));
-        assertTrue(fx.refundService.listByPayment(other.id()).isEmpty());
-        BillingException missing = assertThrows(BillingException.class, () -> fx.refundService.listByPayment("nope"));
+        assertEquals(List.of(first, second), fx.queries.listRefunds(payment.id()));
+        assertTrue(fx.queries.listRefunds(other.id()).isEmpty());
+        BillingException missing = assertThrows(BillingException.class, () -> fx.queries.listRefunds("nope"));
         assertEquals(List.of(BillingException.Kind.NOT_FOUND, "nope"), List.of(missing.kind(), missing.detail()));
-        BillingException invalid = assertThrows(BillingException.class, () -> fx.refundService.listByPayment("a b"));
+        BillingException invalid = assertThrows(BillingException.class, () -> fx.queries.listRefunds("a b"));
         assertEquals("paymentId", invalid.detail());
     }
 

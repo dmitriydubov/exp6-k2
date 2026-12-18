@@ -6,7 +6,8 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 /**
- * Builds the gateway {@link RestClient} on the JDK HTTP client with connect and read timeouts.
+ * Builds the gateway {@link RestClient} on the JDK HTTP client with connect and read timeouts. The HTTP client lives
+ * as long as the returned {@link RestClient}; its threads are daemon threads.
  */
 public final class GatewayHttpClients {
 
@@ -14,8 +15,8 @@ public final class GatewayHttpClients {
     }
 
     public static RestClient restClient(String baseUrl, Duration connectTimeout, Duration readTimeout) {
-        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        JdkClientHttpRequestFactory requestFactory =
+                new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(connectTimeout).build());
         requestFactory.setReadTimeout(readTimeout);
         return RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory).build();
     }
