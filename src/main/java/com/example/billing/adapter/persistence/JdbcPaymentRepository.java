@@ -29,43 +29,48 @@ public class JdbcPaymentRepository implements PaymentRepository {
             + "WHERE id = :id AND status = 'PENDING'";
     private static final String REFUND_TOTALS = "UPDATE payments SET refunded_amount = :refundedAmount, "
             + "status = :status, updated_at = :updatedAt WHERE id = :id";
-    private static final String BY_INVOICE = "invoice_id = :invoiceId";
+    private static final String BY_ID = SELECT + " WHERE id = :id";
+    private static final String BY_KEY = SELECT + " WHERE invoice_id = :invoiceId AND idempotency_key = :key";
+    private static final String PENDING_OF_INVOICE = SELECT
+            + " WHERE invoice_id = :invoiceId AND status = 'PENDING' ORDER BY seq LIMIT 1";
+    private static final String OF_INVOICE = SELECT + " WHERE invoice_id = :invoiceId ORDER BY seq";
+    private static final String STUCK = SELECT
+            + " WHERE status = 'PENDING' AND created_at <= :cutoff ORDER BY seq LIMIT :limit";
 
     private final RecordTable<Payment> table;
 
     public JdbcPaymentRepository(JdbcClient jdbc) {
-        this.table = new RecordTable<>(jdbc, SELECT, JdbcPaymentRepository::map);
+        this.table = new RecordTable<>(jdbc, JdbcPaymentRepository::map);
     }
 
     @Override
     public Optional<Payment> findById(String id) {
-        return table.one("id = :id", Map.of("id", id));
+        return table.one(BY_ID, Map.of("id", id));
     }
 
     @Override
     public Optional<Payment> lockById(String id) {
-        return table.one("id = :id FOR UPDATE", Map.of("id", id));
+        return table.one(BY_ID + " FOR UPDATE", Map.of("id", id));
     }
 
     @Override
     public Optional<Payment> findByIdempotencyKey(String invoiceId, String idempotencyKey) {
-        return table.one(BY_INVOICE + " AND idempotency_key = :key",
-                JdbcRepositorySupport.params("invoiceId", invoiceId, "key", idempotencyKey));
+        return table.one(BY_KEY, JdbcRepositorySupport.params("invoiceId", invoiceId, "key", idempotencyKey));
     }
 
     @Override
     public Optional<Payment> findPendingByInvoice(String invoiceId) {
-        return table.one(BY_INVOICE + " AND status = 'PENDING' ORDER BY seq LIMIT 1", Map.of("invoiceId", invoiceId));
+        return table.one(PENDING_OF_INVOICE, Map.of("invoiceId", invoiceId));
     }
 
     @Override
     public List<Payment> findByInvoice(String invoiceId) {
-        return table.list(BY_INVOICE + " ORDER BY seq", Map.of("invoiceId", invoiceId));
+        return table.list(OF_INVOICE, Map.of("invoiceId", invoiceId));
     }
 
     @Override
     public List<Payment> findStuck(Instant createdNotAfter, int limit) {
-        return table.pendingCreatedUntil(createdNotAfter, limit);
+        return table.list(STUCK, RecordTable.createdUntil(createdNotAfter, limit));
     }
 
     @Override

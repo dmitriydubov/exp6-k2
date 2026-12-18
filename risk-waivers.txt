@@ -1,0 +1,6 @@
+# Триггеры, к которым класс риска не относится: <класс> <путь>:<строка, метод или сигнатура> # <причина>
+risk-volume src/main/java/com/example/billing/application/PaymentRepository.java:findByInvoice # API отдаёт все платежи счёта без страниц; у счёта единицы платежей: новый возможен только после отказа предыдущего
+risk-volume src/main/java/com/example/billing/application/RefundRepository.java:findByPayment # API отдаёт все возвраты платежа без страниц; сумма возвратов ограничена суммой платежа, их единицы
+risk-volume src/main/java/com/example/billing/application/StuckRecords.java:findStuck # выборку ограничивает аргумент limit: 100 платежей и 100 возвратов за прогон сверки, SQL с LIMIT
+risk-volume src/main/java/com/example/billing/application/OutboxRepository.java:findUnpublished # выборку ограничивает аргумент limit: 100 событий за прогон публикации, SQL с LIMIT
+risk-volume src/main/java/com/example/billing/application/OutboxRelay.java:publishPending # цикл по партии не больше 100 событий; отметка published_at идёт сразу после передачи каждого события публикатору
