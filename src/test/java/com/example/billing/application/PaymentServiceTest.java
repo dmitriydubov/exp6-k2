@@ -299,6 +299,26 @@ class PaymentServiceTest {
     }
 
     @Test
+    @DisplayName("AC-36: успешное списание по счёту, который уже не OPEN, — ошибка шага, счёт и outbox не меняются")
+    void succeededChargeOfClosedInvoiceFailsTheStep() {
+        PaymentTestFixture fx = new PaymentTestFixture();
+        Invoice invoice = fx.openInvoice("org-a");
+        fx.gateway.alwaysCharge(GatewayReplies.unavailable());
+        Payment pending = fx.pay(invoice, "pay-1").record();
+        fx.billing.invoices.updateStatus(invoice.id(), InvoiceStatus.VOID, null);
+        PaymentSettlement settlement = new PaymentSettlement(
+                new Resolution<>(PaymentStatus.SUCCEEDED, "ch_1", null), java.util.OptionalInt.of(1), T0);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> fx.paymentLedger.settle(pending, settlement));
+
+        assertTrue(failure.getMessage().contains(invoice.id()));
+        assertEquals(InvoiceStatus.VOID, fx.invoice(invoice.id()).status());
+        assertTrue(fx.outboxEvents().isEmpty());
+        assertTrue(fx.auditTypes("PAYMENT", pending.id()).isEmpty());
+    }
+
+    @Test
     @DisplayName("AC-37: шаг итога нашёл платёж закрытым — счёт, outbox и аудит не пишутся, ответ — текущее состояние")
     void settlementOfClosedPaymentWritesNothing() {
         PaymentTestFixture fx = new PaymentTestFixture();
