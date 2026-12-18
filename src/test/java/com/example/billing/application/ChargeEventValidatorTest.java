@@ -41,6 +41,17 @@ class ChargeEventValidatorTest {
     }
 
     @Test
+    @DisplayName("AC-16: type принимает ровно имена charge.succeeded и charge.declined")
+    void eventTypesHaveWireNames() {
+        assertEquals(List.of("charge.succeeded", "charge.declined"),
+                java.util.Arrays.stream(ChargeEventType.values()).map(ChargeEventType::wireName).toList());
+        for (ChargeEventType type : ChargeEventType.values()) {
+            assertEquals(java.util.Optional.of(type), ChargeEventType.fromWireName(type.wireName()));
+        }
+        assertEquals(java.util.Optional.empty(), ChargeEventType.fromWireName(null));
+    }
+
+    @Test
     @DisplayName("AC-16: отсутствующее или пустое поле — его имя, первое в порядке eventId, type, chargeId, merchantReference, occurredAt")
     void firstMissingFieldIsReported() {
         List<String> names = List.of("eventId", "type", "chargeId", "merchantReference", "occurredAt");

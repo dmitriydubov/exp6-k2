@@ -113,6 +113,22 @@ class ReconciliationServiceTest {
     }
 
     @Test
+    @DisplayName("AC-20: 404 по платежу, у которого шлюз уже вернул chargeId, — FAILED NOT_CHARGED, chargeId сохраняется")
+    void notChargedKeepsKnownChargeId() {
+        PaymentTestFixture fx = new PaymentTestFixture();
+        fx.gateway.scriptCharges(GatewayReplies.accepted(new ChargeReceipt("ch_2", GatewayChargeStatus.PENDING, "")));
+        Payment pending = fx.pay(fx.openInvoice("org-a"), "pay-1").record();
+        fx.gateway.scriptChargeLookups(GatewayReplies.notFound());
+        fx.setNow(AT_CUTOFF);
+
+        assertEquals(new ReconciliationReport(1, 0, 1, 0), fx.reconciliation.reconcile());
+
+        Payment failed = fx.payment(pending.id());
+        assertEquals(List.of(PaymentStatus.FAILED, "NOT_CHARGED", "ch_2", 1),
+                List.of(failed.status(), failed.failureReason(), failed.chargeId(), failed.attempts()));
+    }
+
+    @Test
     @DisplayName("AC-20: закрытые платежи не проверяются; закрытый вебхуком между отбором и итогом — только checked")
     void closedPaymentsAreSkippedOrCountedOnlyAsChecked() {
         PaymentTestFixture fx = new PaymentTestFixture();
