@@ -1,6 +1,7 @@
 package com.example.billing.config;
 
 import com.example.billing.adapter.gateway.JacksonWebhookBodyParser;
+import com.example.billing.adapter.web.WebhookBodyReader;
 import com.example.billing.application.GatewayEventRepository;
 import com.example.billing.application.GatewayWebhookService;
 import com.example.billing.application.PaymentLedger;
@@ -12,7 +13,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Wires the gateway webhook: signature check with the configured secret, body reader and the transactional step.
+ * Wires the gateway webhook: body size limit, signature check with the configured secret, body parser and the
+ * transactional step.
  */
 @Configuration
 public class PaymentWebhookConfiguration {
@@ -33,5 +35,10 @@ public class PaymentWebhookConfiguration {
         WebhookSignatureVerifier verifier =
                 new WebhookSignatureVerifier(gateway.webhookSecret(), gateway.signatureTolerance(), clock);
         return new GatewayWebhookService(verifier, new JacksonWebhookBodyParser(), webhookLedger);
+    }
+
+    @Bean
+    public WebhookBodyReader webhookBodyReader(GatewayProperties gateway) {
+        return new WebhookBodyReader(gateway.webhookMaxBodySize());
     }
 }

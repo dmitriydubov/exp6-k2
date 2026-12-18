@@ -30,6 +30,8 @@ import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver;
 
 @Tag("risk-contract")
@@ -99,21 +101,45 @@ class PaymentWebAdapterTest {
     @DisplayName("AC-17: вебхук отвечает eventId и outcome; без тела — пустой массив байт, 401 раньше разбора")
     void webhookControllerPassesRawBytes() {
         PaymentTestFixture fx = new PaymentTestFixture();
-        GatewayWebhookController controller = new GatewayWebhookController(fx.webhookService);
+        GatewayWebhookController controller =
+                new GatewayWebhookController(fx.webhookService, new WebhookBodyReader(DataSize.ofKilobytes(64)));
         String body = "eventId=evt_1&type=charge.succeeded&chargeId=ch_9&merchantReference=unknown-1"
                 + "&occurredAt=2027-03-10T11:59:00Z";
 
-        WebhookReceiptView view = controller.receive(WebhookSigner.header(T0_SECONDS, body),
-                body.getBytes(StandardCharsets.UTF_8));
-        BillingException unsigned = assertThrows(BillingException.class, () -> controller.receive(null, null));
+        WebhookReceiptView view = controller.receive(WebhookSigner.header(T0_SECONDS, body), webhookRequest(body));
+        BillingException unsigned = assertThrows(BillingException.class,
+                () -> controller.receive(null, webhookRequest("")));
         BillingException emptySigned = assertThrows(BillingException.class,
-                () -> controller.receive(WebhookSigner.header(T0_SECONDS, ""), null));
+                () -> controller.receive(WebhookSigner.header(T0_SECONDS, ""), webhookRequest("")));
 
         assertEquals(new WebhookReceiptView("evt_1", "UNKNOWN_PAYMENT"), view);
         assertEquals("INVALID_SIGNATURE", unsigned.code());
         assertEquals("eventId", emptySigned.detail());
         assertEquals(new WebhookReceiptView("e", "DUPLICATE"),
                 PaymentViewMapper.toWebhookView(new WebhookReceipt("e", WebhookOutcome.DUPLICATE)));
+    }
+
+    @Test
+    @DisplayName("Предел тела вебхука: тело сверх предела — 413 PAYLOAD_TOO_LARGE body, раньше проверки подписи")
+    void bodyAboveLimitAnswersContentTooLarge() {
+        PaymentTestFixture fx = new PaymentTestFixture();
+        GatewayWebhookController controller =
+                new GatewayWebhookController(fx.webhookService, new WebhookBodyReader(DataSize.ofBytes(4)));
+        PayloadTooLargeException refusal =
+                assertThrows(PayloadTooLargeException.class, () -> controller.receive(null, webhookRequest("12345")));
+
+        ResponseEntity<ErrorView> response = new ApiExceptionHandler().handlePayloadTooLarge(refusal);
+
+        assertEquals(HttpStatus.CONTENT_TOO_LARGE, response.getStatusCode());
+        assertEquals(new ErrorView("PAYLOAD_TOO_LARGE", "body"), response.getBody());
+        assertEquals("handlePayloadTooLarge",
+                new ExceptionHandlerMethodResolver(ApiExceptionHandler.class).resolveMethod(refusal).getName());
+    }
+
+    private static MockHttpServletRequest webhookRequest(String body) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/payment-gateway/webhooks");
+        request.setContent(body.getBytes(StandardCharsets.UTF_8));
+        return request;
     }
 
     @Test

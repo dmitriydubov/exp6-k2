@@ -26,6 +26,8 @@ import org.junit.jupiter.api.Test;
 @Tag("risk-state")
 class GatewayWebhookApiTest extends StandardPaymentApiSupport {
 
+    private static final int WEBHOOK_BODY_LIMIT = 64 * 1024;
+
     private String pendingPayment(Invoice invoice) {
         GATEWAY.script(CHARGE, Reply.json(201, "{\"chargeId\":\"ch_2\",\"status\":\"PENDING\",\"declineCode\":null}"));
         return pay(invoice.id(), "pay-1").text("id");
@@ -134,6 +136,26 @@ class GatewayWebhookApiTest extends StandardPaymentApiSupport {
         assertEquals(0, rows("payment_gateway_events"));
         assertEquals("PENDING", get("/api/payments/" + paymentId).text("status"));
         assertEquals("APPLIED", webhook(body, "t=" + T0_SECONDS + ",v1=" + hex).text("outcome"));
+    }
+
+    @Test
+    @DisplayName("Предел тела вебхука 64 KiB: ровно 64 KiB с верной подписью доходит до разбора — 400 body; "
+            + "64 KiB + 1 — 413 PAYLOAD_TOO_LARGE раньше проверки подписи, с Content-Length и без; ничего не сохранено")
+    void bodyAboveLimitIsRefusedBeforeSignature() {
+        Invoice invoice = openInvoice();
+        String paymentId = pendingPayment(invoice);
+        String atLimit = "x".repeat(WEBHOOK_BODY_LIMIT);
+        String aboveLimit = atLimit + "x";
+
+        assertRefused(signed(atLimit), 400, "VALIDATION", "body");
+        assertRefused(webhookStreamed(atLimit, WebhookSigner.header(T0_SECONDS, atLimit)), 400, "VALIDATION", "body");
+        assertRefused(signed(aboveLimit), 413, "PAYLOAD_TOO_LARGE", "body");
+        assertRefused(webhook(aboveLimit, null), 413, "PAYLOAD_TOO_LARGE", "body");
+        assertRefused(webhookStreamed(aboveLimit, WebhookSigner.header(T0_SECONDS, aboveLimit)),
+                413, "PAYLOAD_TOO_LARGE", "body");
+
+        assertEquals(0, rows("payment_gateway_events"));
+        assertEquals("PENDING", get("/api/payments/" + paymentId).text("status"));
     }
 
     @Test

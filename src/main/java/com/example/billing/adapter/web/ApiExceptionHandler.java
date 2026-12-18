@@ -33,6 +33,11 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView("CONCURRENT_MODIFICATION", "transaction"));
     }
 
+    @ExceptionHandler(PayloadTooLargeException.class)
+    public ResponseEntity<ErrorView> handlePayloadTooLarge(PayloadTooLargeException ex) {
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(new ErrorView("PAYLOAD_TOO_LARGE", "body"));
+    }
+
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ErrorView> handleMissingParam(MissingServletRequestParameterException ex) {
         return ResponseEntity.badRequest().body(new ErrorView("VALIDATION", ex.getParameterName()));

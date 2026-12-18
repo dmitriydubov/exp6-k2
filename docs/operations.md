@@ -18,6 +18,7 @@
 | `billing.gateway.currency` | `USD` | Валюта списаний |
 | `billing.gateway.webhook-secret` | `${BILLING_GATEWAY_WEBHOOK_SECRET:local-dev-secret}` | Ключ подписи вебхуков HMAC-SHA256; в эксплуатации задаётся переменной окружения |
 | `billing.gateway.signature-tolerance` | `PT5M` | Допустимое расхождение момента подписи и часов сервиса |
+| `billing.gateway.webhook-max-body-size` | `64KB` | Предел тела вебхука (`DataSize`: `64KB` — 65 536 байт); тело больше — `413 PAYLOAD_TOO_LARGE` до проверки подписи |
 | `billing.payments.stuck-after` | `PT15M` | Платёж или возврат `PENDING` старше этого проверяет сверка; должен быть больше цепочки вызовов (с умолчаниями до 3 × (1 с + 2 с) + 0,6 с = 9,6 с) |
 | `billing.payments.reconcile-interval` | `PT1M` | Период фоновой сверки; первый прогон — через интервал после старта |
 | `billing.outbox.publish-interval` | `PT1S` | Период фоновой публикации outbox |

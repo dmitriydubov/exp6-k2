@@ -29,7 +29,8 @@ class ApplicationPropertiesTest {
     }
 
     @Test
-    @DisplayName("AC-33: application.properties — свойства шлюза, сверки и публикации с умолчаниями ТЗ, секрет из переменной окружения")
+    @DisplayName("AC-33: application.properties — свойства шлюза, сверки и публикации с умолчаниями ТЗ, "
+            + "секрет из переменной окружения, предел тела вебхука 64KB")
     void defaultsMatchSpecification() throws IOException {
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("billing.gateway.base-url", "http://localhost:8099");
@@ -40,6 +41,7 @@ class ApplicationPropertiesTest {
         expected.put("billing.gateway.currency", "USD");
         expected.put("billing.gateway.webhook-secret", "${BILLING_GATEWAY_WEBHOOK_SECRET:local-dev-secret}");
         expected.put("billing.gateway.signature-tolerance", "PT5M");
+        expected.put("billing.gateway.webhook-max-body-size", "64KB");
         expected.put("billing.payments.stuck-after", "PT15M");
         expected.put("billing.payments.reconcile-interval", "PT1M");
         expected.put("billing.outbox.publish-interval", "PT1S");

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.billing.adapter.gateway.RestClientPaymentGateway;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -115,9 +116,19 @@ public abstract class PaymentApiSupport {
     }
 
     protected Answer webhook(String body, String signature) {
+        return webhook(HttpRequest.BodyPublishers.ofString(body), signature);
+    }
+
+    /** Sends the body as a stream: the request carries no {@code Content-Length} and goes out chunked. */
+    protected Answer webhookStreamed(String body, String signature) {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        return webhook(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(bytes)), signature);
+    }
+
+    private Answer webhook(HttpRequest.BodyPublisher body, String signature) {
         HttpRequest.Builder request = HttpRequest.newBuilder(uri("/api/payment-gateway/webhooks"))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body));
+                .POST(body);
         if (signature != null) {
             request.header("Gateway-Signature", signature);
         }
